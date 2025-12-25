@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>💼 ROSES FAMILY PANEL</title>
+<style>
+body { background: radial-gradient(circle at top,#1c1f26,#0b0d12); font-family:"Segoe UI",Arial,sans-serif; color:#e0e0e0; padding:20px; }
+h1 { text-align:center; margin-bottom:20px; letter-spacing:2px; }
+.panel { background: rgba(20,22,30,0.85); border-radius:10px; padding:15px; margin-bottom:15px; }
+.tabs { display:flex; gap:10px; margin-bottom:15px; flex-wrap: wrap; }
+.tab { flex:1; padding:10px; background:rgba(0,0,0,0.5); border-radius:8px; color:#aaa; font-weight:600; cursor:pointer; text-align:center; }
+.tab.active { background: linear-gradient(135deg,#00ff9c,#00b3ff); color:#000; }
+.tab-content { display:none; }
+.tab-content.active { display:block; }
+input, select, button { width:100%; padding:8px; margin-bottom:6px; border-radius:6px; border:none; }
+button { background: linear-gradient(135deg,#00ff9c,#00b3ff); font-weight:700; cursor:pointer; }
+ul { list-style:none; padding-left:0; }
+li { background: rgba(0,0,0,0.55); margin-bottom:6px; padding:8px; border-radius:6px; display:flex; justify-content:space-between; }
+.rank-boss { color:#ff0000; font-weight:bold; }
+.rank-vice { color:#ff8c00; font-weight:bold; }
+.rank-soldier { color:#00ff9c; font-weight:bold; }
+.rank-newbie { color:#00b3ff; font-weight:bold; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<script>
+// ===== Настройки =====
+const API_URL = "https://script.google.com/macros/s/AKfycbyivSHsA-upbsyGDDCzgFuOh7M_OkEfz2DNuLkctWOFfRQSRn3Q6EnMVg1T9HBo7SrL/exec"; // вставьте сюда URL веб-приложения Google Apps Script
+const sheets = { users:"Users", finance:"Finance", family:"Family", chat:"Chat" };
+const currencies = { gold:"💰 Деньги", crystal:"📦 Материалы", energy:"⚡ Спанк", ammo:"🔫 7.62mm", alco:"🍺 Алко" };
+let currentUser = null;
+let hasAccess = false;
+
+// ===== Helper =====
+async function fetchData(sheet){
+  const res = await fetch(`${API_URL}?sheet=${sheet}&action=get`);
+  return res.json();
+}
+async function postData(sheet,data){
+  await fetch(`${API_URL}?sheet=${sheet}&action=add`, { method:"POST", body:JSON.stringify(data) });
+}
+
+// ===== LOGIN / REGISTER =====
+function showLogin(){
+  document.getElementById("app").innerHTML = `
+    <div style="max-width:400px;margin:50px auto;text-align:center;">
+      <h2>Вход / Регистрация</h2>
+      <input id="loginName" placeholder="Имя"><br>
+      <input id="loginPass" type="password" placeholder="Пароль"><br>
+      <button onclick="login()">Войти</button>
+      <button onclick="register()">Регистрация</button>
+    </div>`;
+}
+
+async function register(){
+  const name = document.getElementById("loginName").value.trim();
+  const pass = document.getElementById("loginPass").value.trim();
+  if(!name||!pass){ alert("Введите имя и пароль"); return; }
+  let users = await fetchData(sheets.users);
+  if(users.find(u=>u.Name===name)){ alert("Пользователь уже существует"); return; }
+  const rank = users.length===0?"boss":"newbie";
+  await postData(sheets.users,{Name:name,Password:pass,Rank:rank});
+  currentUser = {Name:name, Rank:rank};
+  loadApp();
+}
+
+async function login(){
+  const name = document.getElementById("loginName").value.trim();
+  const pass = document.getElementById("loginPass").value.trim();
+  let users = await fetchData(sheets.users);
+  const user = users.find(u=>u.Name===name && u.Password===pass);
+  if(!user){ alert("Неверное имя или пароль"); return; }
+  currentUser = user;
+  loadApp();
+}
+
+// ===== LOAD APP =====
+async function loadApp(){
+  hasAccess = currentUser.Rank==="boss";
+  document.getElementById("app").innerHTML = `
+    <h1>💼 ROSES FAMILY - ${currentUser.Name}</h1>
+    <div class="tabs">
+      <div class="tab active" data-tab="treasury">КАЗНА</div>
+      <div class="tab" data-tab="logs">ЛОГИ</div>
+      <div class="tab" data-tab="family">СОСТАВ СЕМЬИ</div>
+      <div class="tab" data-tab="chat">ЧАТ</div>
+      <div class="tab" data-tab="settings" id="settingsTab">НАСТРОЙКИ</div>
+    </div>
+    <div class="tab-content active" id="treasury">
+      <div class="panel">
+        <h3>Баланс</h3><ul id="balances"></ul>
+      </div>
+      <div class="panel">
+        <input id="amount" type="number" placeholder="Сумма" min="1">
+        <input id="reason" placeholder="Причина">
+        <select id="currency">
+          <option value="gold">💰 Деньги</option>
+          <option value="crystal">📦 Материалы</option>
+          <option value="energy">⚡ Спанк</option>
+          <option value="ammo">🔫 7.62mm</option>
+          <option value="alco">🍺 Алко</option>
+        </select>
+        <select id="type">
+          <option value="add">Доход</option>
+          <option value="sub">Расход</option>
+        </select>
+        <button onclick="addOperation()">ВЫПОЛНИТЬ</button>
+      </div>
+    </div>
+    <div class="tab-content" id="logs"><div class="panel"><h3>История операций</h3><ul id="history"></ul></div></div>
+    <div class="tab-content" id="family">
+      <div class="panel">
+        <h3>Состав семьи</h3>
+        <input id="memberName" placeholder="Имя персонажа">
+        <select id="memberRank">
+          <option value="boss">Босс</option>
+          <option value="vice">Зам</option>
+          <option value="soldier">Солдат</option>
+          <option value="newbie">Новичок</option>
+        </select>
+        <button onclick="addMember()">ДОБАВИТЬ</button>
+        <ul id="familyList"></ul>
+      </div>
+    </div>
+    <div class="tab-content" id="chat">
+      <div class="panel">
+        <h3>Чат</h3>
+        <ul id="chatList" style="max-height:300px;overflow-y:auto;"></ul>
+        <input id="chatInput" placeholder="Введите сообщение">
+        <button onclick="sendMessage()">Отправить</button>
+      </div>
+    </div>
+    <div class="tab-content" id="settings">
+      <div class="panel">
+        <p>Только для босса</p>
+        <button onclick="clearData()">ОЧИСТИТЬ КАЗНУ</button>
+      </div>
+    </div>
+  `;
+
+  document.querySelectorAll(".tab").forEach(tab=>{
+    tab.onclick=()=>{document.querySelectorAll(".tab,.tab-content").forEach(e=>e.classList.remove("active")); tab.classList.add("active"); document.getElementById(tab.dataset.tab).classList.add("active");}
+  });
+
+  if(!hasAccess){
+    document.getElementById("settingsTab").style.display = "none";
+  }
+
+  await renderFinance();
+  await renderFamily();
+  await renderChat();
+}
+
+// ===== FINANCE =====
+async function addOperation(){
+  const amount = Number(document.getElementById("amount").value);
+  const reason = document.getElementById("reason").value.trim();
+  const currency = document.getElementById("currency").value;
+  const type = document.getElementById("type").value;
+  if(!amount||!reason) return;
+  const op = {User: currentUser.Name, Amount:type==="add"?amount:-amount, Currency:currency, Reason:reason, Date: new Date().toLocaleString()};
+  await postData(sheets.finance, op);
+  renderFinance();
+}
+
+async function renderFinance(){
+  const finance = await fetchData(sheets.finance);
+  const balances = {};
+  const history = document.getElementById("history");
+  history.innerHTML="";
+  finance.forEach(op=>{
+    balances[op.Currency] = (balances[op.Currency]||0)+Number(op.Amount);
+    const li = document.createElement("li");
+    li.textContent = `${currencies[op.Currency]} ${op.Amount>0?"+":""}${op.Amount} — ${op.Reason}`;
+    history.prepend(li);
+  });
+  const balancesList = document.getElementById("balances");
+  balancesList.innerHTML="";
+  for(const c in currencies){
+    const li = document.createElement("li");
+    li.textContent = `${currencies[c]}: ${balances[c]||0}`;
+    balancesList.appendChild(li);
+  }
+}
+
+// ===== FAMILY =====
+async function addMember(){
+  if(!hasAccess){ alert("Только Босс может добавлять участников!"); return; }
+  const name = document.getElementById("memberName").value.trim();
+  const rank = document.getElementById("memberRank").value;
+  if(!name) return;
+  await postData(sheets.family, {Name:name, Rank:rank});
+  document.getElementById("memberName").value="";
+  renderFamily();
+}
+
+async function renderFamily(){
+  const family = await fetchData(sheets.family);
+  const ul = document.getElementById("familyList");
+  ul.innerHTML="";
+  family.forEach(m=>{
+    let rankClass="rank-newbie";
+    if(m.Rank==="boss") rankClass="rank-boss";
+    else if(m.Rank==="vice") rankClass="rank-vice";
+    else if(m.Rank==="soldier") rankClass="rank-soldier";
+    const li = document.createElement("li");
+    li.innerHTML = `<span class="${rankClass}">${m.Name} — ${m.Rank}</span>`;
+    ul.appendChild(li);
+  });
+}
+
+// ===== CHAT =====
+async function sendMessage(){
+  const text = document.getElementById("chatInput").value.trim();
+  if(!text) return;
+  await postData(sheets.chat, {User:currentUser.Name, Message:text, Time:new Date().toLocaleTimeString()});
+  document.getElementById("chatInput").value="";
+  renderChat();
+}
+
+async function renderChat(){
+  const chat = await fetchData(sheets.chat);
+  const ul = document.getElementById("chatList");
+  ul.innerHTML="";
+  chat.forEach(m=>{
+    const li = document.createElement("li");
+    li.textContent = `[${m.Time}] ${m.User}: ${m.Message}`;
+    ul.appendChild(li);
+  });
+}
+
+// ===== SETTINGS =====
+async function clearData(){
+  if(!confirm("Очистить всю казну?")) return;
+  await postData(sheets.finance, {action:"clear"});
+  renderFinance();
+}
+
+// ===== INIT =====
+showLogin();
+</script>
+</body>
+</html>
